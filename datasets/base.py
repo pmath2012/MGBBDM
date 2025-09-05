@@ -36,8 +36,8 @@ class ImagePathDataset(Dataset):
         except BaseException as e:
             print(img_path)
 
-        if not image.mode == 'RGB':
-            image = image.convert('RGB')
+        if not image.mode == 'L':
+            image = image.convert('L')
 
         image = transform(image)
 

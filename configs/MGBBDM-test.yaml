@@ -1,0 +1,107 @@
+# Mask-Guided Brownian Bridge Diffusion Model - Test Configuration
+# Server: cipher, GPU: 0, Dataset: SVUH Change Detection
+runner: "MGBBDMRunner"
+training:
+  n_epochs: 10  # Reduced for testing
+  n_steps: 1000  # Reduced for testing
+  save_interval: 2
+  sample_interval: 1  # More frequent sampling for testing
+  validation_interval: 1  # More frequent validation for testing
+  accumulate_grad_batches: 4
+  use_DDP: False  # Single GPU setup
+  device: [0]  # GPU 0 only
+  local_rank: 0
+
+testing:
+  clip_denoised: False
+  sample_num: 3  # Reduced for testing
+
+data:
+  dataset_name: 'svuh_cd_test'
+  dataset_type: 'mask_guided'  # Use our new mask-guided dataset
+  dataset_config:
+    dataset_path: '/mnt/recsys/prateek/svuh_cd_dataset'
+    image_size: 256  # Full resolution
+    channels: 1  # Grayscale images
+    to_normal: True
+    flip: False
+  train:
+    batch_size: 2  # Very small for 256x256 full resolution
+    shuffle: True
+  val:
+    batch_size: 2  # Very small for 256x256 full resolution
+    shuffle: True
+  test:
+    batch_size: 1 # Reduced for testing
+    shuffle: False
+
+model:
+  model_name: "MGBBDM_test" # part of result path
+  model_type: "MaskGuidedBrownianBridge" # specify our new model
+  latent_before_quant_conv: False
+  normalize_latent: False
+  only_load_latent_mean_std: False
+  # model_load_path:  # model checkpoint path
+  # optim_sche_load_path:  # optimizer scheduler checkpoint path
+
+  EMA:
+    use_ema: True
+    ema_decay: 0.995
+    update_ema_interval: 8 # step
+    start_ema_step: 100  # Reduced for testing
+
+  CondStageParams:
+    n_stages: 2
+    in_channels: 1  # Grayscale
+    out_channels: 1  # Grayscale
+
+  # Frozen UNet for mask guidance
+  frozen_unet:
+    in_channels: 2  # baseline + follow-up
+    n_classes: 1   # binary mask
+    # weights_path: "/path/to/pretrained/unet/weights.pth"  # optional - commented out for default init
+
+  BB:
+    optimizer:
+      weight_decay: 0.000
+      optimizer: 'Adam'
+      lr: 1.e-4
+      beta1: 0.9
+
+    lr_scheduler:
+      factor: 0.5
+      patience: 3000  # Reduced for testing
+      threshold: 0.0001
+      cooldown: 3000  # Reduced for testing
+      min_lr: 5.e-7
+
+    params:
+      mt_type: 'linear' # options {'linear', 'sin'}
+      objective: 'grad' # options {'grad', 'noise', 'ysubx'}
+      loss_type: 'l1' # options {'l1', 'l2'}
+
+      skip_sample: True
+      sample_type: 'linear' # options {"linear", "sin"}
+      sample_step: 200  # Reduced for testing
+
+      num_timesteps: 1000  # Reduced for testing
+      eta: 1.0 # DDIM reverse process eta
+      max_var: 1.0 # maximum variance
+
+      UNetParams:
+        image_size: 256
+        in_channels: 2  # baseline + mask (concatenated via conditioning)
+        model_channels: 128  
+        out_channels: 1  # predicted follow-up
+        num_res_blocks: 2  
+        attention_resolutions: [32, 16, 8]  # More attention layers for 256x256
+        channel_mult: [1, 2, 4, 8]  # More channels for higher resolution
+        conv_resample: True
+        dims: 2
+        num_heads: 8  # Full size for 256x256
+        num_head_channels: 64  # Full size for 256x256
+        use_scale_shift_norm: True
+        resblock_updown: True
+        use_spatial_transformer: False
+        context_dim:
+        condition_key: "SpatialRescaler" # Enable mask conditioning via concatenation
