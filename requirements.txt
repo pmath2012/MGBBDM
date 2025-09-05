@@ -16,7 +16,7 @@ glasses==0.0.6
 matplotlib==3.9.4
 google-auth==2.16.2
 google-auth-oauthlib==0.4.6
-grpcio==1.51.3
+grpcio==1.53.2
 huggingface-hub==0.12.1
 idna==3.4
 imageio==2.26.0
