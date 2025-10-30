@@ -31,3 +31,20 @@ pip install -r requirements.txt
 Config files are under `configs/`. An anonymized example is provided:
 - `configs/MGBBDM-anon.yaml` — replace `./path/to/dataset` with your dataset location.
 
+## Anonymized SSH Run Commands
+Example invocation for training (anonymized). Set `RESULT_PATH` as needed.
+```bash
+python3 main.py \
+    --config configs/MGBBDM-hpc.yaml \
+    --train \
+    --sample_at_start \
+    --save_top \
+    --gpu_ids 0,1,2,3 \
+    --port 12355 \
+    --result_path "$RESULT_PATH"
+```
+
+## Determinism Comparison
+See the determinism comparison figure: [comparative_fig.pdf](./comparative_fig.pdf)
+This figure showcases consistency across repeated runs under fixed seeds and settings.
+
