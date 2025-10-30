@@ -1,9 +1,9 @@
 # Mask-Guided Brownian Bridge Diffusion Model - Test Configuration
-# Server: cipher, GPU: 0, Dataset: SVUH Change Detection
+# GPU: 0, Dataset: SVUH Change Detection
 runner: "MGBBDMRunner"
 training:
   n_epochs: 10  # Reduced for testing
-  n_steps: 1000  # Reduced for testing
+  n_steps: 50000  # Increased to allow full epochs (3208 * 10 = 32080 steps)
   save_interval: 2
   sample_interval: 1  # More frequent sampling for testing
   validation_interval: 1  # More frequent validation for testing
@@ -20,7 +20,7 @@ data:
   dataset_name: 'svuh_cd_test'
   dataset_type: 'mask_guided'  # Use our new mask-guided dataset
   dataset_config:
-    dataset_path: '/mnt/recsys/prateek/svuh_cd_dataset'
+    dataset_path: './path/to/dataset'
     image_size: 256  # Full resolution
     channels: 1  # Grayscale images
     to_normal: True
