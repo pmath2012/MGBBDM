@@ -45,6 +45,6 @@ python3 main.py \
 ```
 
 ## Determinism Comparison
-See the determinism comparison figure: [comparative_fig.pdf](./comparative_fig.pdf)
+See the determinism comparison figure: [comparative_fig.png](./comparative_fig.pdf)
 The figure showcases the variation in diffusion models when generation is constrained with the same input and mask guidance. The BBDM produces consistent samples (as shown in second last column of the figure) but does not capture lesion features compared to true progression (as shown in last column of the figure). The ControlNet matches anatomy but has high variation in capturing specific lesion features and the Long-MS-Diff has high fidelity to the lesion area but the anatomy variations are diffuse and random. MG-BBDM captures the specific lesion features while maintaining the fidelity and consistency of BBDM.
 
