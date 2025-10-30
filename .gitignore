@@ -234,3 +234,8 @@ shell/
 # Common extras
 .DS_Store
 .cache/
+
+# Ignore all Markdown except README
+*.md
+!README.md
+!readme.md
