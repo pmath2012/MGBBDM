@@ -32,10 +32,10 @@ Config files are under `configs/`. An anonymized example is provided:
 - `configs/MGBBDM-anon.yaml` — replace `./path/to/dataset` with your dataset location.
 
 ## Anonymized SSH Run Commands
-Example invocation for training (anonymized). Set `RESULT_PATH` as needed.
+Example invocation for training (anonymized). Set `RESULT_PATH` and `gpu_ids` as required.
 ```bash
 python3 main.py \
-    --config configs/MGBBDM-hpc.yaml \
+    --config configs/MGBBDM-anon.yaml \
     --train \
     --sample_at_start \
     --save_top \
@@ -46,5 +46,5 @@ python3 main.py \
 
 ## Determinism Comparison
 See the determinism comparison figure: [comparative_fig.pdf](./comparative_fig.pdf)
-This figure showcases consistency across repeated runs under fixed seeds and settings.
+The figure showcases the variation in diffusion models when generation is constrained with the same input and mask guidance. The BBDM produces consistent samples (as shown in second last column of the figure) but does not capture lesion features compared to true progression (as shown in last column of the figure). The ControlNet matches anatomy but has high variation in capturing specific lesion features and the Long-MS-Diff has high fidelity to the lesion area but the anatomy variations are diffuse and random. MG-BBDM captures the specific lesion features while maintaining the fidelity and consistency of BBDM.
 
