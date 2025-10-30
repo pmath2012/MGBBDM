@@ -1,4 +1,5 @@
 # Byte-compiled / optimized / DLL files
+outputs/
 __pycache__/
 *.py[codz]
 *$py.class
@@ -205,3 +206,31 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+frozen_unet/
+
+# Python cache files
+*.pyc
+*.pyo
+*.pyd
+__pycache__/
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+ 
+# --- Repo submission prep: exclude untracked dirs and root scripts ---
+# Untracked directories (as of prep):
+analysis/
+benchmarks/
+determinism_test/
+notebooks/
+shell/
+
+# Exclude only root-level untracked scripts; tracked files are unaffected
+/*.sh
+/*.py
+
+# Common extras
+.DS_Store
+.cache/
