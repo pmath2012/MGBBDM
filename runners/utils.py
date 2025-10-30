@@ -70,8 +70,18 @@ def save_single_image(image, save_path, file_name, to_normal=True):
     image = image.detach().clone()
     if to_normal:
         image = image.mul_(0.5).add_(0.5).clamp_(0, 1.)
-    image = image.mul_(255).add_(0.5).clamp_(0, 255).permute(1, 2, 0).to('cpu', torch.uint8).numpy()
-    im = Image.fromarray(image)
+    image = image.mul_(255).add_(0.5).clamp_(0, 255).to('cpu', torch.uint8)
+    
+    # Handle different channel dimensions
+    if image.shape[0] == 1:
+        # Grayscale: squeeze channel dimension and save as 'L' mode
+        image = image.squeeze(0).numpy()
+        im = Image.fromarray(image, mode='L')
+    else:
+        # RGB or multi-channel: permute to HWC format
+        image = image.permute(1, 2, 0).numpy()
+        im = Image.fromarray(image)
+    
     im.save(os.path.join(save_path, file_name))
 
 
@@ -81,5 +91,14 @@ def get_image_grid(batch, grid_size=4, to_normal=True):
     image_grid = make_grid(batch, nrow=grid_size)
     if to_normal:
         image_grid = image_grid.mul_(0.5).add_(0.5).clamp_(0, 1.)
-    image_grid = image_grid.mul_(255).add_(0.5).clamp_(0, 255).permute(1, 2, 0).to('cpu', torch.uint8).numpy()
+    image_grid = image_grid.mul_(255).add_(0.5).clamp_(0, 255).to('cpu', torch.uint8)
+    
+    # Handle different channel dimensions for grid
+    if image_grid.shape[0] == 1:
+        # Grayscale grid: squeeze channel dimension
+        image_grid = image_grid.squeeze(0).numpy()
+    else:
+        # RGB or multi-channel grid: permute to HWC format
+        image_grid = image_grid.permute(1, 2, 0).numpy()
+    
     return image_grid

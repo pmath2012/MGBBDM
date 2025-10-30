@@ -35,7 +35,8 @@ def load_segmentation_model(checkpoint_path, device):
     segmentation_model = UNetC(n_classes=1)
     
     # Load the model weights from the checkpoint
-    ckpt = torch.load(checkpoint_path, map_location='cpu', weights_only=True)
+    # Removed weights_only=True for PyTorch 1.12.1 compatibility
+    ckpt = torch.load(checkpoint_path, map_location='cpu')
     ckpt = adjust_keys(ckpt, "norm", "bn")
     segmentation_model.load_state_dict(ckpt)
     
@@ -70,11 +71,11 @@ class MaskGuidedBrownianBridgeModel(BrownianBridgeModel):
         self.frozen_unet.eval()
         
         # Learnable loss balancing parameters
-        self.lambda_seg = nn.Parameter(torch.tensor(0.1))  # λ for segmentation loss
-        self.lambda_recon = nn.Parameter(torch.tensor(1.0))  # λ for reconstruction loss
+        self.log_lambda_seg = nn.Parameter(torch.tensor(0.01))  # λ for segmentation loss
+        self.log_lambda_recon = nn.Parameter(torch.tensor(0.01))  # λ for reconstruction loss
         
         print(f"Loaded frozen UNet for mask guidance")
-        print(f"Initial λ_seg: {self.lambda_seg.item():.3f}, λ_recon: {self.lambda_recon.item():.3f}")
+        print(f"Initial λ_seg: {self.log_lambda_seg.item():.3f}, λ_recon: {self.log_lambda_recon.item():.3f}")
         
         # Verify parameter setup
         self._verify_parameters()
@@ -104,26 +105,26 @@ class MaskGuidedBrownianBridgeModel(BrownianBridgeModel):
     def _verify_parameters(self):
         """Verify that lambda parameters are properly set up as trainable parameters."""
         # Check that lambda parameters are nn.Parameter objects
-        assert isinstance(self.lambda_seg, nn.Parameter), "lambda_seg must be nn.Parameter"
-        assert isinstance(self.lambda_recon, nn.Parameter), "lambda_recon must be nn.Parameter"
+        assert isinstance(self.log_lambda_seg, nn.Parameter), "lambda_seg must be nn.Parameter"
+        assert isinstance(self.log_lambda_recon, nn.Parameter), "lambda_recon must be nn.Parameter"
         
         # Check that they require gradients
-        assert self.lambda_seg.requires_grad, "lambda_seg must require gradients"
-        assert self.lambda_recon.requires_grad, "lambda_recon must require gradients"
+        assert self.log_lambda_seg.requires_grad, "lambda_seg must require gradients"
+        assert self.log_lambda_recon.requires_grad, "lambda_recon must require gradients"
         
         # Print parameter info
         total_params = sum(p.numel() for p in self.get_parameters())
-        lambda_params = self.lambda_seg.numel() + self.lambda_recon.numel()
+        lambda_params = self.log_lambda_seg.numel() + self.log_lambda_recon.numel()
         print(f"Total trainable parameters: {total_params:,}")
-        print(f"Lambda parameters: {lambda_params:,} (λ_seg: {self.lambda_seg.numel()}, λ_recon: {self.lambda_recon.numel()})")
+        print(f"Lambda parameters: {lambda_params:,} (λ_seg: {self.log_lambda_seg.numel()}, λ_recon: {self.log_lambda_recon.numel()})")
         print(f"Lambda parameters are trainable: ✓")
 
     def forward(self, x, y, context=None):
         """
         Forward pass with mask conditioning and frozen UNet guidance.
         Args:
-            x: baseline image (1 channel grayscale)
-            y: follow-up image (1 channel grayscale) 
+            x: follow-up image (1 channel grayscale)
+            y: baseline image (1 channel grayscale) 
             context: mask for conditioning (1 channel grayscale)
         """
         # Call parent forward with mask conditioning
@@ -134,46 +135,40 @@ class MaskGuidedBrownianBridgeModel(BrownianBridgeModel):
     def p_losses(self, x0, y, context, t, noise=None):
         """
         Override p_losses to add frozen UNet mask guidance loss.
-        Args:
-            x0: baseline image (1 channel)
-            y: follow-up image (1 channel)
+        Args (BBDM convention):
+            x0: follow-up image (target to generate, 1 channel)
+            y: baseline image (starting condition, 1 channel)
             context: mask for conditioning (1 channel)
         """
         # Call parent p_losses to get original BBDM loss and reconstruction
         bbdm_loss, log_dict = super().p_losses(x0, y, context, t, noise)
         
-        # In the new approach:
-        # x0 = baseline (1 channel)
-        # y = follow_up (1 channel)  
-        # context = mask (1 channel)
-        baseline = x0  # Already single channel baseline
-        mask = context  # Mask from conditioning context
+        # Get reconstructed follow-up from log_dict (x0_recon is reconstructed target)
+        reconstructed_followup = log_dict['x0_recon']
         
-        # For auxiliary loss, we use the ground truth follow-up during training
-        # During inference, we would use the predicted follow-up
-        reconstructed_followup = y  # Ground truth follow-up for training
-        
-        # Add mask guidance loss using frozen UNet
-        mask_loss = self._compute_mask_guidance_loss(baseline, reconstructed_followup, mask)
+        # Add mask guidance loss using frozen UNet: (baseline, reconstructed_followup, mask)
+        mask_loss = self._compute_mask_guidance_loss(y, reconstructed_followup, context)
         
         # Combine losses with adaptive balancing: e^(λ) * loss + λ
-        total_loss = torch.exp(self.lambda_recon) * bbdm_loss + self.lambda_recon + \
-                     torch.exp(self.lambda_seg) * mask_loss + self.lambda_seg
+        total_loss = (
+            torch.exp(-self.log_lambda_recon) * bbdm_loss + self.log_lambda_recon +
+            torch.exp(-self.log_lambda_seg)   * mask_loss   + self.log_lambda_seg
+        )
         
         # Update log dict
-        log_dict['mask_loss'] = mask_loss
-        log_dict['total_loss'] = total_loss
+        log_dict['mask_loss'] = mask_loss.detach()
+        log_dict['total_loss'] = total_loss.detach()
         
         # Add lambda values for monitoring
-        log_dict['lambda_seg'] = self.lambda_seg.item()
-        log_dict['lambda_recon'] = self.lambda_recon.item()
+        log_dict['lambda_seg'] = self.log_lambda_seg.item()
+        log_dict['lambda_recon'] = self.log_lambda_recon.item()
         
         return total_loss, log_dict
 
     def _compute_mask_guidance_loss(self, baseline, reconstructed_followup, mask):
         """
         Compute mask guidance loss using frozen UNet.
-        Combines F-Beta loss (β=2) for liberal lesion detection and BCE loss for accuracy.
+        Uses your working loss implementations that expect logits.
         """
         # Concatenate baseline and reconstructed follow-up for UNet input
         unet_input = torch.cat([baseline, reconstructed_followup], dim=1)  # [baseline, follow_up] = 2 channels
@@ -181,46 +176,54 @@ class MaskGuidedBrownianBridgeModel(BrownianBridgeModel):
         # Ensure UNet input is on the correct device
         unet_input = unet_input.to(next(self.frozen_unet.parameters()).device)
         
-        # Get UNet prediction (no need for torch.no_grad since UNet is frozen)
-        pred_mask = self.frozen_unet(unet_input)
+        with torch.cuda.amp.autocast():
+            pred_logits = self.frozen_unet(unet_input)  # Keep as logits, don't apply sigmoid
         
-        # Apply sigmoid to get probabilities
-        pred_probs = torch.sigmoid(pred_mask)
-        
-        # Compute F-Beta loss (β=2) for liberal lesion detection
-        f_beta_loss = self._f_beta_loss(pred_probs, mask, beta=2.0)
-        
-        # Compute BCE loss for accuracy  
-        bce_loss = F.binary_cross_entropy(pred_probs, mask)
+        # Use your working loss functions that expect logits
+        f_beta_loss = self._fbeta_loss(pred_logits, mask, beta=2)
+        bce_loss = self._weighted_bce(pred_logits, mask)
         
         # Combine losses (equal weighting)
         mask_loss = f_beta_loss + bce_loss
         
         return mask_loss
 
-    def _f_beta_loss(self, pred, target, beta=2.0, epsilon=1e-7):
+    def _weighted_bce(self, predicted_logits, ground_truth, max_pw=800.0, eps=1e-7):
+        B = ground_truth.size(0)
+        t = ground_truth.view(B, -1)
+        pos = t.sum(dim=1)
+        total = t.size(1)
+        neg = total - pos
+        pos_weight_b = (neg / (pos + eps)).clamp(1.0, max_pw)  # [B]
+
+        crit = nn.BCEWithLogitsLoss(reduction='none')
+        per_pixel = crit(predicted_logits, ground_truth).view(B, -1)  # [B, N]
+        per_sample = per_pixel.mean(dim=1) * pos_weight_b            # [B]
+        return per_sample.mean()
+
+
+
+    def _fbeta_loss(self, predicted_logits, ground_truth, beta=2, eps=1e-7):
         """
-        Compute F-Beta loss for binary segmentation.
-        F-Beta = (1 + β²) * precision * recall / (β² * precision + recall)
+        Per-sample F-beta (default beta=2), then mean across batch.
+        predicted_logits, ground_truth: [B,1,H,W]
         """
-        # Flatten tensors
-        pred_flat = pred.view(-1)
-        target_flat = target.view(-1)
-        
-        # Compute true positives, false positives, false negatives
-        tp = (pred_flat * target_flat).sum()
-        fp = (pred_flat * (1 - target_flat)).sum()
-        fn = ((1 - pred_flat) * target_flat).sum()
-        
-        # Compute precision and recall
-        precision = tp / (tp + fp + epsilon)
-        recall = tp / (tp + fn + epsilon)
-        
-        # Compute F-Beta score
-        f_beta = (1 + beta**2) * precision * recall / (beta**2 * precision + recall + epsilon)
-        
-        # Return F-Beta loss (1 - F-Beta score)
-        return 1 - f_beta
+        prob = torch.sigmoid(predicted_logits)          # [B,1,H,W]
+        B = prob.shape[0]
+        prob = prob.view(B, -1)
+        tgt  = ground_truth.view(B, -1)
+
+        tp = (prob * tgt).sum(dim=1)
+        fp = (prob * (1 - tgt)).sum(dim=1)
+        fn = ((1 - prob) * tgt).sum(dim=1)
+
+        prec = tp / (tp + fp + eps)
+        rec  = tp / (tp + fn + eps)
+
+        beta2 = beta * beta
+        fbeta = (1 + beta2) * (prec * rec) / (beta2 * prec + rec + eps)
+        return (1.0 - fbeta).mean()
+
 
     def get_parameters(self):
         """
@@ -231,7 +234,7 @@ class MaskGuidedBrownianBridgeModel(BrownianBridgeModel):
         bbdm_params = list(super().get_parameters())
         
         # Add learnable loss parameters
-        loss_params = [self.lambda_seg, self.lambda_recon]
+        loss_params = [self.log_lambda_seg, self.log_lambda_recon]
         
         # Return combined parameters
         return bbdm_params + loss_params

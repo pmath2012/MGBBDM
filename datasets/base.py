@@ -5,12 +5,13 @@ from pathlib import Path
 
 
 class ImagePathDataset(Dataset):
-    def __init__(self, image_paths, image_size=(256, 256), flip=False, to_normal=False):
+    def __init__(self, image_paths, image_size=(256, 256), flip=False, to_normal=False, force_grayscale=False):
         self.image_size = image_size
         self.image_paths = image_paths
         self._length = len(image_paths)
         self.flip = flip
         self.to_normal = to_normal # 是否归一化到[-1, 1]
+        self.force_grayscale = force_grayscale  # Control image format conversion
 
     def __len__(self):
         if self.flip:
@@ -36,8 +37,15 @@ class ImagePathDataset(Dataset):
         except BaseException as e:
             print(img_path)
 
-        if not image.mode == 'L':
-            image = image.convert('L')
+        # Convert image format based on dataset requirements
+        if self.force_grayscale:
+            # Convert to grayscale (for MGBBDM and other grayscale models)
+            if not image.mode == 'L':
+                image = image.convert('L')
+        else:
+            # Keep as RGB (for standard BBDM models)
+            if not image.mode == 'RGB':
+                image = image.convert('RGB')
 
         image = transform(image)
 
