@@ -239,3 +239,13 @@ shell/
 *.md
 !README.md
 !readme.md
+
+# Ignore all .yaml, but keep already-tracked configs
+*.yaml
+!configs/MGBBDM-anon.yaml
+!configs/MGBBDM-test.yaml
+!configs/Template-BBDM.yaml
+!configs/Template-LBBDM-f16.yaml
+!configs/Template-LBBDM-f4.yaml
+!configs/Template-LBBDM-f8.yaml
+!configs/Template-MGBBDM.yaml
