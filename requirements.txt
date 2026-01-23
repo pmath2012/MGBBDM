@@ -37,7 +37,7 @@ opencv-python==4.7.0.72
 opencv-python-headless==4.7.0.72
 packaging==23.0
 pillow==9.4.0
-protobuf==4.22.0
+protobuf==7.34.0rc1
 pyasn1==0.4.8
 pyasn1-modules==0.2.8
 pytorch-lightning==1.9.3
